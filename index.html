@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#111820"><link rel="manifest" href="manifest.webmanifest">
+<title>RUBBERSTOMP</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,Arial;touch-action:none}canvas{display:block;width:100%;height:100%;background:#293b35}
+#hud{position:absolute;inset:env(safe-area-inset-top) 0 auto 0;padding:12px 14px;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 2px 5px #000;font-weight:900;letter-spacing:1px}#brand{font-size:clamp(16px,4vw,24px);color:#ffd34e}#stats{text-align:right;font-size:13px;line-height:1.6}
+#controls{position:absolute;inset:auto 0 max(16px,env(safe-area-inset-bottom)) 0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:none}
+.pad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:7px;pointer-events:auto}
+.ctrl{border:2px solid #ffffff55;background:#15232ddd;color:white;border-radius:17px;font-size:25px;font-weight:900;box-shadow:0 5px 0 #0008;touch-action:none;user-select:none}
+.ctrl:active,.ctrl.down{background:#e5a92c;color:#18202a;transform:translateY(3px);box-shadow:0 2px 0 #0008}
+#up{grid-column:2}#left{grid-column:1;grid-row:2}#down{grid-column:2;grid-row:2}#right{grid-column:3;grid-row:2}
+.actions{display:flex;flex-direction:column;gap:12px;align-items:center;pointer-events:auto}.action{width:94px;height:76px;border-radius:22px;background:#d9a52d;color:#18202a;font-size:13px;line-height:1.2}.action small{font-size:26px;display:block}
+#hint{position:absolute;top:75px;left:50%;transform:translateX(-50%);background:#101820bb;border:1px solid #ffffff22;border-radius:20px;padding:7px 12px;font-size:11px;white-space:nowrap;pointer-events:none}
+#toast{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);font-size:clamp(20px,6vw,34px);font-weight:1000;color:#ffdc64;text-shadow:0 4px 8px #000;opacity:0;pointer-events:none}
+@media(min-width:800px){.pad{grid-template-columns:repeat(3,70px);grid-template-rows:repeat(2,70px)}.ctrl{font-size:30px}.action{width:112px;height:90px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="brand">🐾 RUBBERSTOMP</div><div id="stats"><div>МАШИНЫ: <span id="count">0</span>/12</div><div>ОЧКИ: <span id="score">0</span></div></div></div>
+<div id="hint">Найди старые тачки и раздави их сапогами!</div><div id="toast">CRUNCH!</div>
+<div id="controls">
+ <div class="pad">
+  <button class="ctrl" id="up" aria-label="Вперёд">▲</button><button class="ctrl" id="left" aria-label="Влево">◀</button><button class="ctrl" id="down" aria-label="Назад">▼</button><button class="ctrl" id="right" aria-label="Вправо">▶</button>
+ </div>
+ <div class="actions"><button class="ctrl action" id="stomp"><small>👢</small>ТОПАТЬ</button><button class="ctrl action" id="reset"><small>↻</small>ЗАНОВО</button></div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const countEl=document.getElementById('count'),scoreEl=document.getElementById('score'),toast=document.getElementById('toast');
+let w=0,h=0,dpr=1,keys={},score=0,crushed=0,toastTimer=0,stomp=0;
+const world={w:1500,h:1100};
+const player={x:750,y:550,angle:0,speed:0};
+const cars=[];
+const positions=[[350,260],[570,220],[970,250],[1190,370],[300,550],[500,770],[930,690],[1200,820],[720,900],[1050,500],[180,900],[1350,180]];
+const colors=['#a34f36','#597b86','#b8a15b','#6d7278','#9b6343','#627d55'];
+positions.forEach((p,i)=>cars.push({x:p[0],y:p[1],a:(i%4)*.35-0.4,c:colors[i%colors.length],dead:false,shake:0}));
+function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function press(id,key){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;el.classList.add('down');el.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,e=>{keys[key]=false;el.classList.remove('down')}))}
+press('up','up');press('down','down');press('left','left');press('right','right');
+document.getElementById('stomp').addEventListener('pointerdown',e=>{e.preventDefault();doStomp()});
+document.getElementById('reset').addEventListener('pointerdown',e=>{e.preventDefault();player.x=750;player.y=550;cars.forEach(c=>c.dead=false);score=0;crushed=0;updateHud()});
+function updateHud(){countEl.textContent=crushed;scoreEl.textContent=score}
+function doStomp(){stomp=1;let hit=false;for(const c of cars){if(c.dead)continue;const dx=c.x-player.x,dy=c.y-player.y;if(Math.hypot(dx,dy)<92){c.dead=true;score+=100;crushed++;hit=true}}
+if(hit){toast.textContent='CRUNCH! +100';toast.style.opacity=1;toastTimer=55;updateHud()}else{toast.textContent='BOOOOM!';toast.style.opacity=1;toastTimer=25}}
+function roundedRect(x,y,ww,hh,r){ctx.beginPath();ctx.roundRect(x,y,ww,hh,r);ctx.fill()}
+function drawCar(c){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.a);if(c.dead){ctx.fillStyle='#242b2a';ctx.globalAlpha=.8;roundedRect(-35,-19,70,38,7);ctx.fillStyle='#111';ctx.fillRect(-24,-12,48,24);ctx.strokeStyle='#d27b38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-28,-15);ctx.lineTo(27,14);ctx.moveTo(28,-15);ctx.lineTo(-27,14);ctx.stroke()}else{ctx.fillStyle='#0005';roundedRect(-38,-18,80,42,10);ctx.fillStyle=c.c;roundedRect(-39,-22,78,40,9);ctx.fillStyle='#b8d5d2';roundedRect(-20,-17,40,29,6);ctx.fillStyle='#24282b';ctx.fillRect(-31,-25,17,7);ctx.fillRect(15,-25,17,7);ctx.fillRect(-31,18,17,7);ctx.fillRect(15,18,17,7);ctx.fillStyle='#ffe8a2';ctx.fillRect(32,-15,5,8);ctx.fillRect(32,8,5,8)}ctx.restore()}
+function drawPlayer(){ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.angle);ctx.fillStyle='#0006';ctx.beginPath();ctx.ellipse(0,8,34,25,0,0,Math.PI*2);ctx.fill();
+ // tail and furry body
+ ctx.fillStyle='#b96b43';ctx.beginPath();ctx.ellipse(-28,0,18,9,-.3,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#c77c50';ctx.beginPath();ctx.ellipse(0,0,25,21,0,0,Math.PI*2);ctx.fill();
+ // ears
+ ctx.fillStyle='#a9573b';ctx.beginPath();ctx.moveTo(-15,-12);ctx.lineTo(-19,-34);ctx.lineTo(-2,-20);ctx.fill();ctx.beginPath();ctx.moveTo(7,-17);ctx.lineTo(19,-35);ctx.lineTo(20,-8);ctx.fill();
+ // muzzle
+ ctx.fillStyle='#f0c4a0';ctx.beginPath();ctx.ellipse(17,-2,13,10,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#222';ctx.beginPath();ctx.arc(27,-5,3,0,Math.PI*2);ctx.fill();
+ // boots
+ ctx.fillStyle='#f3c83f';roundedRect(-21,12,17,23,5);roundedRect(8,12,17,23,5);ctx.fillStyle='#ffe98b';ctx.fillRect(-20,14,15,4);ctx.fillRect(9,14,15,4);
+ ctx.restore()}
+let last=0;
+function frame(t){let dt=Math.min((t-last)/16.67||1,2);last=t;
+let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0);
+if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;player.x+=dx*3.1*dt;player.y+=dy*3.1*dt;player.angle=Math.atan2(dy,dx)}
+player.x=Math.max(55,Math.min(world.w-55,player.x));player.y=Math.max(75,Math.min(world.h-55,player.y));
+const camX=player.x-w/2,camY=player.y-h/2;
+ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(-camX,-camY);
+ctx.fillStyle='#344b3d';ctx.fillRect(0,0,world.w,world.h);
+ctx.strokeStyle='#ffffff0b';ctx.lineWidth=1;for(let x=0;x<world.w;x+=70){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,world.h);ctx.stroke()}for(let y=0;y<world.h;y+=70){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(world.w,y);ctx.stroke()}
+ctx.fillStyle='#52634b';for(let i=0;i<80;i++){let x=(i*197)%world.w,y=(i*283)%world.h;ctx.beginPath();ctx.arc(x,y,5+(i%4)*2,0,Math.PI*2);ctx.fill()}
+ctx.fillStyle='#68716b';ctx.fillRect(630,0,180,world.h);ctx.fillRect(0,465,world.w,140);ctx.strokeStyle='#e8d59b66';ctx.setLineDash([25,25]);ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(720,0);ctx.lineTo(720,world.h);ctx.moveTo(0,535);ctx.lineTo(world.w,535);ctx.stroke();ctx.setLineDash([]);
+cars.forEach(drawCar);drawPlayer();ctx.restore();
+if(toastTimer>0){toastTimer--;if(toastTimer===0)toast.style.opacity=0}stomp=Math.max(0,stomp-.04);
+requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script></body></html>
